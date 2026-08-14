@@ -1,0 +1,73 @@
+{
+  "name": "lantern",
+  "version": "0.2.0",
+  "description": "First-party analytics SDK: pageviews, custom events, session replay, and click heatmaps. The browser posts to your API; the server writes to Supabase with the service-role key. Includes a CLI to scaffold setup and a local dashboard.",
+  "license": "MIT",
+  "author": "tchowd",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tchowd/lantern.git"
+  },
+  "homepage": "https://github.com/tchowd/lantern#readme",
+  "bugs": {
+    "url": "https://github.com/tchowd/lantern/issues"
+  },
+  "keywords": [
+    "analytics",
+    "nextjs",
+    "supabase",
+    "session-replay",
+    "heatmap",
+    "self-hosted",
+    "privacy"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "lantern": "./dist/cli/index.js"
+  },
+  "files": [
+    "dist",
+    "sql",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    }
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "packageManager": "bun@1.3.11",
+  "scripts": {
+    "build": "bunx tsc",
+    "dev": "bunx tsc --watch",
+    "prepare": "bunx tsc",
+    "test": "bunx tsc && node --test test/*.test.js",
+    "test:schema": "bunx tsc && node --test test/schema/schema.test.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.57.4"
+  },
+  "peerDependencies": {
+    "next": ">=14",
+    "react": ">=18",
+    "rrweb": ">=2.0.0-alpha.4"
+  },
+  "peerDependenciesMeta": {
+    "next": { "optional": true },
+    "react": { "optional": true },
+    "rrweb": { "optional": true }
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "typescript": "^5"
+  }
+}
