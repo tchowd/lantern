@@ -2,4 +2,9 @@ node_modules/
 dist/
 .DS_Store
 todo.md
+.next/
+dashboard-app/bun.lock
+dashboard-app/AGENTS.md
+dashboard-app/CLAUDE.md
+.lantern/
 

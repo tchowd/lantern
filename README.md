@@ -27,15 +27,36 @@ You own the data. Setup is one command (`lantern init`) and the data has a place
 From your Next.js (App Router) project:
 
 ```bash
+npx lantern            # guided setup wizard (recommended)
+```
+
+Running `npx lantern` with no command on a real terminal lights an animated
+`lantern` wordmark, then walks the whole setup for you: it scaffolds the route,
+provider, `next.config`, and `.env.example`; prompts for your Supabase URL and
+service-role key and writes them to `.env.local` (never `NEXT_PUBLIC_`); applies
+the schema (or waits while you paste it into the Supabase SQL editor); runs the
+same checks as `doctor`; and offers to open the dashboard. It skips the scaffold
+and migrate steps if lantern is already wired in. A failed schema apply stops
+the wizard instead of continuing to doctor.
+
+Prefer to drive it yourself? Every step is still its own command:
+
+```bash
 npx lantern init       # scaffold route + provider + next.config + .env.example
 # paste ANALYTICS_SUPABASE_URL and ANALYTICS_SUPABASE_SERVICE_ROLE_KEY into .env.local
 npx lantern migrate    # create the tables in your Supabase project
 npx lantern doctor     # verify every piece is wired up
 npx lantern dashboard  # explore your data at http://127.0.0.1:4321
+npx lantern menu       # arrow-key launcher for the commands above
 ```
 
-`init` prompts for a `project` slug and whether to enable replay / heatmaps (or pass
-`--project`, `--replay`, `--heatmaps`, `--yes`). It installs `lantern` (and `rrweb`
+Non-TTY / CI falls back to `--help` so scripts never hang. Pass `--yes` to run the
+wizard non-interactively (it then requires credentials to already be set, and
+skips the closing dashboard prompt). `--help` prints the reference; `--no-banner`
+skips the splash.
+
+`init` asks for a `project` slug and whether to enable replay / heatmaps (arrow-key
+Yes/No, or pass `--project`, `--replay`, `--heatmaps`, `--yes`). It installs `lantern` (and `rrweb`
 if you enable replay), writes `app/api/analytics/route.ts`, adds a
 `components/lantern-analytics.tsx` provider, wraps your root layout, sets
 `transpilePackages: ['lantern']`, and drops a `.env.example`.
@@ -44,6 +65,8 @@ if you enable replay), writes `app/api/analytics/route.ts`, adds a
 
 | Command | What it does |
 |---|---|
+| `lantern` | Guided setup wizard (TTY): animated splash, then scaffold → credentials → migrate → doctor → dashboard |
+| `lantern menu` | Arrow-key launcher for the individual commands |
 | `lantern init` | Scaffold the route, provider, `next.config`, and `.env.example` |
 | `lantern migrate` | Apply [`sql/schema.sql`](sql/schema.sql) via `psql`/`DATABASE_URL` (then verifies every table is reachable), or guide you to the Supabase SQL editor (`--print`, `--dry-run`, `--db-url`) |
 | `lantern doctor` | Check env vars, route, provider mount, `transpilePackages`, that `replay`/`heatmaps` flags match on both sides, and that every required table is actually reachable via Supabase |
