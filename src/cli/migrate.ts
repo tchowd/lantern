@@ -54,13 +54,29 @@ async function verifyTables(creds: SupabaseCreds): Promise<number> {
   return 0;
 }
 
-function hasPsql(): boolean {
+export function hasPsql(): boolean {
   try {
     execSync('psql --version', { stdio: 'ignore' });
     return true;
   } catch {
     return false;
   }
+}
+
+/** The Postgres connection string migrate would use, from flags then env. */
+export function resolveDbUrl(env: Record<string, string>, args: CliArgs): string {
+  return (
+    (typeof args.flags['db-url'] === 'string' ? (args.flags['db-url'] as string) : '') ||
+    env.ANALYTICS_SUPABASE_DB_URL ||
+    env.SUPABASE_DB_URL ||
+    env.DATABASE_URL ||
+    ''
+  );
+}
+
+/** True when migrate can apply the schema itself (direct DB URL + psql present). */
+export function canApplyDirectly(env: Record<string, string>, args: CliArgs): boolean {
+  return Boolean(resolveDbUrl(env, args)) && hasPsql();
 }
 
 function projectRefFromUrl(url: string | null): string | null {
@@ -91,12 +107,7 @@ export async function runMigrate(args: CliArgs): Promise<number> {
 
   const env = loadEnv(root);
   const creds = getSupabaseCreds(env);
-  const dbUrl =
-    (typeof args.flags['db-url'] === 'string' ? (args.flags['db-url'] as string) : '') ||
-    env.ANALYTICS_SUPABASE_DB_URL ||
-    env.SUPABASE_DB_URL ||
-    env.DATABASE_URL ||
-    '';
+  const dbUrl = resolveDbUrl(env, args);
 
   if (args.flags['dry-run']) {
     console.log(info('Dry run — no changes applied.'));

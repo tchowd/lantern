@@ -28,3 +28,7 @@ test('collects positionals separately from flags', () => {
 test('short flags set independently', () => {
   assert.deepEqual(parseArgs(['-y']).flags, { y: true });
 });
+
+test('--no-banner negates to {banner: false}', () => {
+  assert.deepEqual(parseArgs(['--no-banner']).flags, { banner: false });
+});

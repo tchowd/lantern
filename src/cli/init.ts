@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { closePrompts, ask, confirm } from './prompt';
+import { closePrompts, ask, canPrompt, confirm, select } from './prompt';
 import {
   envExampleTemplate,
   nextConfigTemplate,
@@ -118,18 +118,29 @@ export function patchNextConfig(configPath: string): { patched: boolean; reason?
   }
 }
 
-export async function runInit(args: CliArgs): Promise<number> {
-  const root = findProjectRoot();
-  const nonInteractive = Boolean(args.flags.yes || args.flags.y);
-  const force = Boolean(args.flags.force);
+export interface CollectedInitOptions extends ScaffoldOptions {
+  /** App-router dir the files will be written under ('app' or 'src/app'). */
+  resolvedAppDir: string;
+  /** True when the app dir lives under `src/`. */
+  underSrc: boolean;
+}
 
-  console.log(color(BOLD, '\nlantern init\n'));
+/**
+ * Resolve the project slug and replay/heatmap flags from CLI flags or prompts,
+ * and figure out where the app router lives. Shared by `runInit` and the setup
+ * wizard so both honor `--project` / `--replay` / `--yes` identically.
+ */
+export async function collectInitOptions(
+  args: CliArgs,
+  root: string
+): Promise<CollectedInitOptions> {
+  const nonInteractive = Boolean(args.flags.yes || args.flags.y);
 
   if (!isNextProject(root)) {
     console.log(
       warn(
         `No Next.js dependency found in ${join(root, 'package.json')}. ` +
-          'lantern init targets the Next.js App Router. Continuing anyway.'
+          'lantern targets the Next.js App Router. Continuing anyway.'
       )
     );
   }
@@ -167,29 +178,66 @@ export async function runInit(args: CliArgs): Promise<number> {
   let replay = boolFlag(args, 'replay');
   let heatmaps = boolFlag(args, 'heatmaps');
   if (replay === undefined) {
-    replay = nonInteractive ? false : await confirm('Enable session replay (rrweb)?', false);
+    if (nonInteractive) {
+      replay = false;
+    } else if (canPrompt()) {
+      replay = await select('Session replay (rrweb)', [
+        { value: false, label: 'Off', hint: 'pageviews and events only' },
+        { value: true, label: 'On', hint: 'records the DOM; installs rrweb' },
+      ]);
+    } else {
+      replay = await confirm('Enable session replay (rrweb)?', false);
+    }
   }
   if (heatmaps === undefined) {
-    heatmaps = nonInteractive ? false : await confirm('Enable click + scroll heatmaps?', false);
+    if (nonInteractive) {
+      heatmaps = false;
+    } else if (canPrompt()) {
+      heatmaps = await select('Click + scroll heatmaps', [
+        { value: false, label: 'Off', hint: 'no click or scroll capture' },
+        { value: true, label: 'On', hint: 'overlay + scroll-depth events' },
+      ]);
+    } else {
+      heatmaps = await confirm('Enable click + scroll heatmaps?', false);
+    }
   }
 
-  closePrompts();
+  return { project, replay, heatmaps, resolvedAppDir, underSrc };
+}
 
-  const opts: ScaffoldOptions = { project, replay, heatmaps };
+export interface ScaffoldResult {
+  layoutPatched: boolean;
+  /** The import path to use if the caller has to patch the layout by hand. */
+  importPath: string;
+}
+
+/**
+ * Write the route, provider, layout patch, next.config, and .env.example.
+ * Logs each step. Pure side-effects on the filesystem — no prompts — so the
+ * wizard can call it right after `collectInitOptions`.
+ */
+export function scaffold(
+  root: string,
+  opts: ScaffoldOptions,
+  resolvedAppDir: string,
+  flags: { force?: boolean; skipInstall?: boolean } = {}
+): ScaffoldResult {
+  const force = Boolean(flags.force);
+  const underSrc = resolvedAppDir.startsWith('src');
   const pm = detectPackageManager(root);
 
   console.log('');
-  console.log(info(`project      ${project}`));
-  console.log(info(`replay       ${replay}`));
-  console.log(info(`heatmaps     ${heatmaps}`));
+  console.log(info(`project      ${opts.project}`));
+  console.log(info(`replay       ${opts.replay}`));
+  console.log(info(`heatmaps     ${opts.heatmaps}`));
   console.log(info(`app dir      ${resolvedAppDir}`));
   console.log(info(`pkg manager  ${pm}`));
   console.log('');
 
   // 1. Dependencies
-  const deps = ['lantern', ...(replay ? ['rrweb'] : [])];
+  const deps = ['lantern', ...(opts.replay ? ['rrweb'] : [])];
   const installCmd = installCommand(pm, deps);
-  if (args.flags['skip-install']) {
+  if (flags.skipInstall) {
     console.log(info(`Skipping install. Run: ${installCmd}`));
   } else {
     try {
@@ -266,6 +314,27 @@ export async function runInit(args: CliArgs): Promise<number> {
       ? ok(`wrote ${envExamplePath}`)
       : warn(`exists, left as-is: ${envExamplePath}`)
   );
+
+  return { layoutPatched, importPath };
+}
+
+export async function runInit(args: CliArgs): Promise<number> {
+  const root = findProjectRoot();
+
+  console.log(color(BOLD, '\nlantern init\n'));
+
+  const collected = await collectInitOptions(args, root);
+  closePrompts();
+
+  const opts: ScaffoldOptions = {
+    project: collected.project,
+    replay: collected.replay,
+    heatmaps: collected.heatmaps,
+  };
+  const { layoutPatched, importPath } = scaffold(root, opts, collected.resolvedAppDir, {
+    force: Boolean(args.flags.force),
+    skipInstall: Boolean(args.flags['skip-install']),
+  });
 
   // Closing guidance
   console.log(color(BOLD, '\nNext steps\n'));
