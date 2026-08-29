@@ -10,6 +10,9 @@ export const RED = '\u001b[31m';
 export const GREEN = '\u001b[32m';
 export const YELLOW = '\u001b[33m';
 export const CYAN = '\u001b[36m';
+/** Dashboard accent — the flame. */
+export const AMBER = '\u001b[38;2;245;166;35m';
+export const FLAME = '\u001b[38;2;255;210;96m';
 
 export function color(code: string, text: string): string {
   if (process.env.NO_COLOR) return text;
@@ -42,6 +45,11 @@ export function packageRoot(): string {
 
 export function schemaPath(): string {
   return join(packageRoot(), 'sql', 'schema.sql');
+}
+
+/** The bundled Next.js dashboard template, scaffolded on first `lantern dashboard --next`. */
+export function dashboardAppTemplatePath(): string {
+  return join(packageRoot(), 'dashboard-app');
 }
 
 /** Walk up from `start` until a directory containing package.json is found. */
@@ -80,6 +88,21 @@ export function installCommand(pm: PackageManager, deps: string[]): string {
       return `bun add ${list}`;
     default:
       return `npm install ${list}`;
+  }
+}
+
+/** Installs everything in an existing package.json (e.g. a freshly scaffolded
+ *  app), as opposed to installCommand() which adds specific new packages. */
+export function installAllCommand(pm: PackageManager): string {
+  switch (pm) {
+    case 'pnpm':
+      return 'pnpm install';
+    case 'yarn':
+      return 'yarn install';
+    case 'bun':
+      return 'bun install';
+    default:
+      return 'npm install';
   }
 }
 
