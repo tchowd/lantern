@@ -51,8 +51,90 @@ header {
   color: var(--accent);
 }
 
-header .spacer {
+header select {
+  background: var(--panel2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  margin-left: 8px;
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.filters select,
+.filters input {
+  background: var(--panel2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  max-width: 220px;
+}
+
+.filters input::placeholder {
+  color: var(--muted);
+}
+
+.filters input:disabled {
+  opacity: 0.55;
+}
+
+.filters button {
+  background: var(--panel2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.filters button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.filters button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.filters .fsep {
   flex: 1;
+}
+
+.flex {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.chart {
+  height: 180px;
+}
+
+.heat-canvas-wrap {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0f1218;
+}
+
+.heat-canvas {
+  display: block;
+  width: 100%;
 }
 
 nav {
@@ -246,24 +328,23 @@ th.num {
   border-radius: 3px;
 }
 
-.spark {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 60px;
-}
-
-.spark div {
+header .spacer {
   flex: 1;
-  background: var(--accent2);
-  border-radius: 2px 2px 0 0;
-  min-height: 2px;
 }
 
 .grid2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 14px;
+}
+
+.flex select {
+  background: var(--panel2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
 }
 
 .demo-pill {

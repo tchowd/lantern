@@ -1,27 +1,24 @@
-import { getClient, getProject } from '@/lib/data-source';
 import { overview } from '@/lib/queries';
+import { resolveScope } from '@/lib/scope';
+import type { DashboardSearch } from '@/lib/params';
 import { formatDuration } from '@/lib/format';
-import { Sparkline } from '../components/sparkline';
+import { TimeseriesChart } from '../components/timeseries-chart';
 import { CountTable } from '../components/count-table';
 import { ErrorPanel, NoDataPanel } from '../components/data-states';
 
-// Next's static analysis doesn't know getClient()/overview() are dynamic (no
-// cookies()/uncached fetch it recognizes), so it would otherwise prerender
-// this once at build time and freeze the numbers — wrong for live analytics.
 export const dynamic = 'force-dynamic';
 
-export default async function OverviewPage() {
-  let client;
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<DashboardSearch> }) {
+  const sp = await searchParams;
+  let scope;
   try {
-    client = getClient();
+    scope = await resolveScope(sp);
   } catch (err) {
     return <ErrorPanel message={(err as Error).message} />;
   }
+  if (!scope.project) return <NoDataPanel />;
 
-  const project = await getProject(client);
-  if (!project) return <NoDataPanel />;
-
-  const data = await overview(client, project, 30);
+  const data = await overview(scope.client, scope.project, scope.days, scope.filters);
 
   return (
     <>
@@ -42,12 +39,12 @@ export default async function OverviewPage() {
 
       <div className="grid2">
         <div className="panel">
-          <h3>Pageviews per day (30d)</h3>
-          <Sparkline series={data.timeseries} valueKey="views" labelKey="day" />
+          <h3>Pageviews per day</h3>
+          <TimeseriesChart series={data.timeseries} valueKey="views" />
         </div>
         <div className="panel">
-          <h3>Unique visitors per day (30d)</h3>
-          <Sparkline series={data.timeseries} valueKey="visitors" labelKey="day" />
+          <h3>Unique visitors per day</h3>
+          <TimeseriesChart series={data.timeseries} valueKey="visitors" color="#f5a623" />
         </div>
       </div>
 

@@ -1,22 +1,22 @@
-import { getClient, getProject } from '@/lib/data-source';
 import { sessions } from '@/lib/queries';
+import { resolveScope } from '@/lib/scope';
+import type { DashboardSearch } from '@/lib/params';
 import { formatDuration } from '@/lib/format';
 import { ErrorPanel, NoDataPanel } from '../components/data-states';
 
 export const dynamic = 'force-dynamic';
 
-export default async function SessionsPage() {
-  let client;
+export default async function SessionsPage({ searchParams }: { searchParams: Promise<DashboardSearch> }) {
+  const sp = await searchParams;
+  let scope;
   try {
-    client = getClient();
+    scope = await resolveScope(sp);
   } catch (err) {
     return <ErrorPanel message={(err as Error).message} />;
   }
+  if (!scope.project) return <NoDataPanel />;
 
-  const project = await getProject(client);
-  if (!project) return <NoDataPanel />;
-
-  const rows = await sessions(client, project, 100);
+  const rows = await sessions(scope.client, scope.project, 100, scope.filters);
 
   if (!rows.length) {
     return (

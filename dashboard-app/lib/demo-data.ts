@@ -92,6 +92,52 @@ function pick<T>(items: T[]): T {
   return items[Math.floor(rand() * items.length)];
 }
 
+function landingUtm(referrer: string | null): { source: string | null; medium: string | null; campaign: string | null } {
+  if (referrer === 'https://google.com') return { source: 'google', medium: 'organic', campaign: null };
+  if (referrer === 'https://twitter.com') return { source: 'twitter', medium: 'social', campaign: null };
+  if (referrer === 'https://news.ycombinator.com') return { source: 'hn', medium: 'referral', campaign: null };
+  if (!referrer && rand() > 0.7) {
+    return { source: pick(['newsletter', 'launch']), medium: 'email', campaign: pick(['welcome', 'launch-week']) };
+  }
+  return { source: null, medium: null, campaign: null };
+}
+
+function pushHeatmap(
+  heatmap: Record<string, unknown>[],
+  visitedPaths: string[],
+  pagePath: string,
+  screenWidth: number,
+  deviceType: string,
+  chance: number,
+  x0: number,
+  xSpan: number,
+  y0: number,
+  ySpan: number
+): void {
+  if (!visitedPaths.includes(pagePath) || rand() >= chance) return;
+  const clickCount = 1 + Math.floor(rand() * 3);
+  const height = deviceType === 'desktop' ? Math.round(screenWidth * 0.62) : Math.round(screenWidth * 2.16);
+  for (let c = 0; c < clickCount; c++) {
+    const hot = weightedPick(HOT_SELECTORS);
+    heatmap.push({
+      project: DEMO_PROJECT,
+      page_path: pagePath,
+      event_type: 'click',
+      x_pct: Math.round((x0 + rand() * xSpan) * 100) / 100,
+      y_pct: Math.round((y0 + rand() * ySpan) * 100) / 100,
+      viewport_width: screenWidth,
+      viewport_height: height,
+      selector: hot.selector,
+    });
+  }
+  heatmap.push({
+    project: DEMO_PROJECT,
+    page_path: pagePath,
+    event_type: 'scroll',
+    scroll_depth_pct: Math.round(30 + rand() * 65),
+  });
+}
+
 function daysAgoIso(days: number, hour: number, minute: number): string {
   const d = new Date();
   d.setUTCDate(d.getUTCDate() - days);
@@ -134,6 +180,8 @@ function generate(): DemoTables {
       const hour = Math.floor(rand() * 24);
       const minute = Math.floor(rand() * 60);
       const startedAt = daysAgoIso(dayOffset, hour, minute);
+      const userId = rand() < 0.18 ? pick(['user-alex', 'user-sam', 'user-riley']) : null;
+      const utm = landingUtm(referrer);
 
       const pagesInSession = 1 + Math.floor(rand() * rand() * 4);
       const visitedPaths: string[] = [];
@@ -148,13 +196,15 @@ function generate(): DemoTables {
           session_id: sessionId,
           page_path: page,
           referrer: p === 0 ? referrer : visitedPaths[p - 1],
-          user_id: null,
+          user_id: userId,
           duration_seconds: duration,
           started_at: startedAt,
           country: geo.country,
           region: geo.region,
           city: geo.city,
-          utm_source: referrer ? null : rand() > 0.85 ? pick(['newsletter', 'launch']) : null,
+          utm_source: p === 0 ? utm.source : null,
+          utm_medium: p === 0 ? utm.medium : null,
+          utm_campaign: p === 0 ? utm.campaign : null,
         });
       }
 
@@ -181,36 +231,20 @@ function generate(): DemoTables {
         events.push({
           project: DEMO_PROJECT,
           session_id: sessionId,
+          user_id: userId,
           event_name: evt.name,
           event_props: evt.props ? evt.props() : null,
           page_path: pick(visitedPaths),
+          referrer,
+          utm_source: utm.source,
+          utm_medium: utm.medium,
+          utm_campaign: utm.campaign,
           created_at: startedAt,
         });
       }
 
-      // A slice of sessions leave heatmap signal on the homepage specifically.
-      if (visitedPaths.includes('/') && rand() < 0.55) {
-        const clickCount = 1 + Math.floor(rand() * 3);
-        for (let c = 0; c < clickCount; c++) {
-          const hot = weightedPick(HOT_SELECTORS);
-          heatmap.push({
-            project: DEMO_PROJECT,
-            page_path: '/',
-            event_type: 'click',
-            x_pct: Math.round((40 + rand() * 20) * 100) / 100,
-            y_pct: Math.round((5 + rand() * 30) * 100) / 100,
-            viewport_width: device.screenWidth,
-            viewport_height: device.deviceType === 'desktop' ? Math.round(device.screenWidth * 0.62) : Math.round(device.screenWidth * 2.16),
-            selector: hot.selector,
-          });
-        }
-        heatmap.push({
-          project: DEMO_PROJECT,
-          page_path: '/',
-          event_type: 'scroll',
-          scroll_depth_pct: Math.round(30 + rand() * 65),
-        });
-      }
+      pushHeatmap(heatmap, visitedPaths, '/', device.screenWidth, device.deviceType, 0.55, 40, 20, 5, 30);
+      pushHeatmap(heatmap, visitedPaths, '/pricing', device.screenWidth, device.deviceType, 0.35, 48, 18, 40, 25);
     }
   }
 

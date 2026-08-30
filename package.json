@@ -50,7 +50,7 @@
     "build": "bunx tsc",
     "dev": "bunx tsc --watch",
     "prepare": "bunx tsc",
-    "test": "bunx tsc && node --test test/*.test.js",
+    "test": "bunx tsc && node --test test/*.test.js && bun test test/dashboard-app/queries.test.js",
     "test:schema": "bunx tsc && node --test test/schema/schema.test.js"
   },
   "dependencies": {

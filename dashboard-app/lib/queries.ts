@@ -2,8 +2,7 @@
 // aggregation layer). The client param is typed loosely (not SupabaseClient)
 // because it also needs to accept the fake in-memory client from
 // fake-client.ts in --demo mode — both only need the minimal chainable shape
-// actually used below. Simplified from the original: no filter-bar params
-// yet, since there's no filter UI built in this app.
+// actually used below.
 
 interface QueryBuilder {
   select(cols: string): QueryBuilder;
@@ -59,6 +58,88 @@ function topCounts(values: (string | null)[], limit: number): CountItem[] {
     .slice(0, limit);
 }
 
+export interface Filters {
+  pagePath?: string;
+  referrer?: string;
+  userId?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  utmTerm?: string;
+}
+
+function applyFilters(query: QueryBuilder, f: Filters): QueryBuilder {
+  const clauses: [keyof Filters, string][] = [
+    ['pagePath', 'page_path'],
+    ['referrer', 'referrer'],
+    ['userId', 'user_id'],
+    ['utmSource', 'utm_source'],
+    ['utmMedium', 'utm_medium'],
+    ['utmCampaign', 'utm_campaign'],
+    ['utmContent', 'utm_content'],
+    ['utmTerm', 'utm_term'],
+  ];
+  let out = query;
+  for (const [key, column] of clauses) {
+    const value = f[key];
+    if (value) out = out.eq(column, value);
+  }
+  return out;
+}
+
+export interface FilterOptions {
+  pages: string[];
+  referrers: string[];
+  users: string[];
+  utmSource: string[];
+  utmMedium: string[];
+  utmCampaign: string[];
+}
+
+/** Distinct filterable values for a project. `readOnly` (anon key) skips
+ *  user_id — that column has no anon SELECT grant, and requesting it would
+ *  fail the whole query, not just that field. */
+export async function filterOptions(
+  client: QueryClient,
+  project: string,
+  days: number,
+  readOnly = false
+): Promise<FilterOptions> {
+  const since = sinceIso(days);
+  const columns = [
+    'page_path',
+    'referrer',
+    ...(readOnly ? [] : ['user_id']),
+    'utm_source',
+    'utm_medium',
+    'utm_campaign',
+  ];
+  const { data } = await client
+    .from('analytics_visits')
+    .select(columns.join(','))
+    .eq('project', project)
+    .gte('started_at', since)
+    .limit(20_000);
+  const rows = data ?? [];
+  const distinct = (key: string, cap = 200): string[] => {
+    const set = new Set<string>();
+    for (const row of rows) {
+      const value = asString(row[key]);
+      if (value) set.add(value);
+    }
+    return [...set].sort().slice(0, cap);
+  };
+  return {
+    pages: distinct('page_path'),
+    referrers: distinct('referrer'),
+    users: readOnly ? [] : distinct('user_id'),
+    utmSource: distinct('utm_source'),
+    utmMedium: distinct('utm_medium'),
+    utmCampaign: distinct('utm_campaign'),
+  };
+}
+
 export async function listProjects(client: QueryClient): Promise<string[]> {
   const projects = new Set<string>();
   for (const table of ['analytics_visits', 'analytics_custom_events']) {
@@ -80,13 +161,19 @@ export interface OverviewResult {
   timeseries: { day: string; views: number; visitors: number }[];
 }
 
-export async function overview(client: QueryClient, project: string, days: number): Promise<OverviewResult> {
+export async function overview(
+  client: QueryClient,
+  project: string,
+  days: number,
+  filters: Filters = {}
+): Promise<OverviewResult> {
   const since = sinceIso(days);
-  const { data, error } = await client
+  const base = client
     .from('analytics_visits')
     .select('page_path,referrer,duration_seconds,started_at,session_id')
     .eq('project', project)
-    .gte('started_at', since)
+    .gte('started_at', since);
+  const { data, error } = await applyFilters(base, filters)
     .order('started_at', { ascending: false })
     .limit(20_000);
 
@@ -149,11 +236,14 @@ export async function overview(client: QueryClient, project: string, days: numbe
   };
 }
 
-async function sessionIdsForProject(client: QueryClient, project: string, limit: number): Promise<string[]> {
-  const { data } = await client
-    .from('analytics_visits')
-    .select('session_id,started_at')
-    .eq('project', project)
+async function sessionIdsForProject(
+  client: QueryClient,
+  project: string,
+  limit: number,
+  filters: Filters = {}
+): Promise<string[]> {
+  const base = client.from('analytics_visits').select('session_id,started_at').eq('project', project);
+  const { data } = await applyFilters(base, filters)
     .order('started_at', { ascending: false })
     .limit(limit * 5);
   const ids = new Set<string>();
@@ -165,8 +255,13 @@ async function sessionIdsForProject(client: QueryClient, project: string, limit:
   return [...ids];
 }
 
-export async function sessions(client: QueryClient, project: string, limit: number): Promise<Record<string, unknown>[]> {
-  const ids = await sessionIdsForProject(client, project, limit);
+export async function sessions(
+  client: QueryClient,
+  project: string,
+  limit: number,
+  filters: Filters = {}
+): Promise<Record<string, unknown>[]> {
+  const ids = await sessionIdsForProject(client, project, limit, filters);
   if (ids.length === 0) return [];
   const { data, error } = await client
     .from('analytics_sessions')
@@ -188,13 +283,19 @@ export interface EventsResult {
   recent: Record<string, unknown>[];
 }
 
-export async function events(client: QueryClient, project: string, days: number): Promise<EventsResult> {
+export async function events(
+  client: QueryClient,
+  project: string,
+  days: number,
+  filters: Filters = {}
+): Promise<EventsResult> {
   const since = sinceIso(days);
-  const { data, error } = await client
+  const base = client
     .from('analytics_custom_events')
     .select('event_name,event_props,page_path,session_id,created_at')
     .eq('project', project)
-    .gte('created_at', since)
+    .gte('created_at', since);
+  const { data, error } = await applyFilters(base, filters)
     .order('created_at', { ascending: false })
     .limit(10_000);
   if (error) throw new Error(error.message);
@@ -229,8 +330,14 @@ export async function heatmapPaths(client: QueryClient, project: string): Promis
   return [...paths].sort();
 }
 
+export interface HeatClick {
+  xPct: number;
+  yPct: number;
+  selector: string | null;
+}
+
 export interface HeatmapResult {
-  clicks: { xPct: number | null; yPct: number | null; selector: string | null }[];
+  clicks: HeatClick[];
   clickCount: number;
   topSelectors: CountItem[];
   avgScrollDepthPct: number;
@@ -247,10 +354,14 @@ export async function heatmap(client: QueryClient, project: string, path: string
   if (error) throw new Error(error.message);
   const rows = data ?? [];
 
-  const clicks = rows
-    .filter((r) => r.event_type === 'click')
-    .map((r) => ({ xPct: asNumber(r.x_pct), yPct: asNumber(r.y_pct), selector: asString(r.selector) }))
-    .filter((r) => r.xPct !== null && r.yPct !== null);
+  const clicks: HeatClick[] = [];
+  for (const r of rows) {
+    if (r.event_type !== 'click') continue;
+    const xPct = asNumber(r.x_pct);
+    const yPct = asNumber(r.y_pct);
+    if (xPct === null || yPct === null) continue;
+    clicks.push({ xPct, yPct, selector: asString(r.selector) });
+  }
 
   const scrollDepths = rows
     .filter((r) => r.event_type === 'scroll')
@@ -288,19 +399,24 @@ export interface DemographicsResult {
   sampledSessions: number;
 }
 
-export async function demographics(client: QueryClient, project: string, days: number): Promise<DemographicsResult> {
+export async function demographics(
+  client: QueryClient,
+  project: string,
+  days: number,
+  filters: Filters = {}
+): Promise<DemographicsResult> {
   const since = sinceIso(days);
 
-  const { data: visitData, error: visitError } = await client
+  const base = client
     .from('analytics_visits')
     .select('country,region,city')
     .eq('project', project)
-    .gte('started_at', since)
-    .limit(20_000);
+    .gte('started_at', since);
+  const { data: visitData, error: visitError } = await applyFilters(base, filters).limit(20_000);
   if (visitError) throw new Error(visitError.message);
   const visits = visitData ?? [];
 
-  const ids = await sessionIdsForProject(client, project, 500);
+  const ids = await sessionIdsForProject(client, project, 500, filters);
   let devices: CountItem[] = [];
   let browsers: CountItem[] = [];
   let operatingSystems: CountItem[] = [];

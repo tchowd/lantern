@@ -1,27 +1,27 @@
-import { getClient, getProject } from '@/lib/data-source';
 import { demographics } from '@/lib/queries';
+import { resolveScope } from '@/lib/scope';
+import { formatDaysLabel, type DashboardSearch } from '@/lib/params';
 import { CountTable } from '../components/count-table';
 import { ErrorPanel, NoDataPanel } from '../components/data-states';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AudiencePage() {
-  let client;
+export default async function AudiencePage({ searchParams }: { searchParams: Promise<DashboardSearch> }) {
+  const sp = await searchParams;
+  let scope;
   try {
-    client = getClient();
+    scope = await resolveScope(sp);
   } catch (err) {
     return <ErrorPanel message={(err as Error).message} />;
   }
+  if (!scope.project) return <NoDataPanel />;
 
-  const project = await getProject(client);
-  if (!project) return <NoDataPanel />;
-
-  const data = await demographics(client, project, 30);
+  const data = await demographics(scope.client, scope.project, scope.days, scope.filters);
 
   return (
     <>
       <p className="muted" style={{ marginBottom: 14 }}>
-        Geo is from pageviews in the last 30 days. Device / browser / OS / screen sampled from{' '}
+        Geo is from pageviews in the last {formatDaysLabel(scope.days)}. Device / browser / OS / screen sampled from{' '}
         {data.sampledSessions} recent sessions.
       </p>
       <div className="grid2">

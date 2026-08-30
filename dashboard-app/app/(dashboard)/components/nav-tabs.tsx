@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { hrefWithParams } from '@/lib/search';
 
 const TABS = [
   { href: '/overview', label: 'Overview' },
@@ -14,10 +15,27 @@ const TABS = [
 
 export function NavTabs() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   return (
     <nav>
       {TABS.map((tab) => (
-        <Link key={tab.href} href={tab.href} className={pathname.startsWith(tab.href) ? 'active' : ''}>
+        <Link
+          key={tab.href}
+          href={hrefWithParams(tab.href, searchParams)}
+          className={pathname.startsWith(tab.href) ? 'active' : ''}
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export function NavTabsFallback() {
+  return (
+    <nav>
+      {TABS.map((tab) => (
+        <Link key={tab.href} href={tab.href}>
           {tab.label}
         </Link>
       ))}

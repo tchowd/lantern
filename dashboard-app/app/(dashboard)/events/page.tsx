@@ -1,23 +1,23 @@
-import { getClient, getProject } from '@/lib/data-source';
 import { events } from '@/lib/queries';
-import { Sparkline } from '../components/sparkline';
+import { resolveScope } from '@/lib/scope';
+import type { DashboardSearch } from '@/lib/params';
+import { TimeseriesChart } from '../components/timeseries-chart';
 import { CountTable } from '../components/count-table';
 import { ErrorPanel, NoDataPanel } from '../components/data-states';
 
 export const dynamic = 'force-dynamic';
 
-export default async function EventsPage() {
-  let client;
+export default async function EventsPage({ searchParams }: { searchParams: Promise<DashboardSearch> }) {
+  const sp = await searchParams;
+  let scope;
   try {
-    client = getClient();
+    scope = await resolveScope(sp);
   } catch (err) {
     return <ErrorPanel message={(err as Error).message} />;
   }
+  if (!scope.project) return <NoDataPanel />;
 
-  const project = await getProject(client);
-  if (!project) return <NoDataPanel />;
-
-  const data = await events(client, project, 30);
+  const data = await events(scope.client, scope.project, scope.days, scope.filters);
 
   return (
     <>
@@ -29,8 +29,8 @@ export default async function EventsPage() {
       </div>
 
       <div className="panel">
-        <h3>Events per day (30d)</h3>
-        <Sparkline series={data.timeseries} valueKey="count" labelKey="day" />
+        <h3>Events per day</h3>
+        <TimeseriesChart series={data.timeseries} valueKey="count" />
       </div>
 
       <div className="grid2">

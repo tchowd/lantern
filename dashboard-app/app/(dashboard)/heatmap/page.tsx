@@ -1,22 +1,25 @@
-import { getClient, getProject } from '@/lib/data-source';
+import { Suspense } from 'react';
 import { heatmap, heatmapPaths } from '@/lib/queries';
+import { resolveScope } from '@/lib/scope';
+import { pickHeatPath, type DashboardSearch } from '@/lib/params';
 import { CountTable } from '../components/count-table';
 import { ErrorPanel, NoDataPanel } from '../components/data-states';
+import { HeatmapCanvas } from '../components/heatmap-canvas';
+import { HeatmapPathSelect } from '../components/heatmap-path-select';
 
 export const dynamic = 'force-dynamic';
 
-export default async function HeatmapPage() {
-  let client;
+export default async function HeatmapPage({ searchParams }: { searchParams: Promise<DashboardSearch> }) {
+  const sp = await searchParams;
+  let scope;
   try {
-    client = getClient();
+    scope = await resolveScope(sp);
   } catch (err) {
     return <ErrorPanel message={(err as Error).message} />;
   }
+  if (!scope.project) return <NoDataPanel />;
 
-  const project = await getProject(client);
-  if (!project) return <NoDataPanel />;
-
-  const paths = await heatmapPaths(client, project);
+  const paths = await heatmapPaths(scope.client, scope.project);
   if (!paths.length) {
     return (
       <div className="panel">
@@ -25,28 +28,40 @@ export default async function HeatmapPage() {
     );
   }
 
-  // No path switcher yet — that needs a client component (piece 5 territory,
-  // alongside the actual visual click-overlay canvas the vanilla dashboard
-  // has). This shows the busiest page by default.
-  const path = paths.includes('/') ? '/' : paths[0];
-  const data = await heatmap(client, project, path);
+  const path = pickHeatPath(sp.heat, paths);
+  if (!path) {
+    return (
+      <div className="panel">
+        <div className="empty">No heatmap data. Enable heatmaps on the provider and handler.</div>
+      </div>
+    );
+  }
+
+  const data = await heatmap(scope.client, scope.project, path);
 
   return (
     <>
       <div className="panel">
-        <div className="flex" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <h3 style={{ margin: 0 }}>Page: {path}</h3>
+        <div className="flex">
+          <h3 style={{ margin: 0 }}>Page</h3>
+          <Suspense
+            fallback={
+              <select disabled aria-label="Heatmap page">
+                <option>{path}</option>
+              </select>
+            }
+          >
+            <HeatmapPathSelect paths={paths} current={path} />
+          </Suspense>
           <span className="pill">
             {data.clickCount} clicks · avg scroll depth {data.avgScrollDepthPct}%
           </span>
         </div>
       </div>
+      <div className="panel">
+        <HeatmapCanvas clicks={data.clicks} />
+      </div>
       <CountTable title="Most-clicked selectors" items={data.topSelectors} />
-      <p className="muted">
-        {paths.length > 1
-          ? `${paths.length} pages have heatmap data; a page switcher isn't wired up yet.`
-          : null}
-      </p>
     </>
   );
 }

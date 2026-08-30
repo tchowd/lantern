@@ -7,27 +7,40 @@ export function isDemoMode(): boolean {
   return process.env.LANTERN_DEMO === '1';
 }
 
-export function getClient(): QueryClient {
+export interface DataSource {
+  client: QueryClient;
+  readOnly: boolean;
+}
+
+export function getDataSource(): DataSource {
   if (isDemoMode()) {
-    return createFakeClient(getDemoTables());
+    return { client: createFakeClient(getDemoTables()), readOnly: false };
   }
   const url = process.env.ANALYTICS_SUPABASE_URL;
-  const key = process.env.ANALYTICS_SUPABASE_ANON_KEY || process.env.ANALYTICS_SUPABASE_SERVICE_ROLE_KEY;
+  const anon = process.env.ANALYTICS_SUPABASE_ANON_KEY;
+  const key = anon || process.env.ANALYTICS_SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) {
     throw new Error(
       'Missing Supabase credentials. Set ANALYTICS_SUPABASE_URL and ANALYTICS_SUPABASE_SERVICE_ROLE_KEY ' +
         '(or ANALYTICS_SUPABASE_ANON_KEY) in .env.local, or run `lantern dashboard --demo` instead.'
     );
   }
-  return createClient(url, key, { auth: { persistSession: false } }) as unknown as QueryClient;
+  return {
+    client: createClient(url, key, { auth: { persistSession: false } }) as unknown as QueryClient,
+    // Same key order as vanilla: anon wins when set, and that key has no user_id grant.
+    readOnly: Boolean(anon),
+  };
 }
 
-/** The first project found, alphabetically — this app doesn't have a
- *  project switcher yet (the vanilla dashboard's is a dropdown; that UI
- *  hasn't been ported). Fine for --demo (always exactly one project) and
- *  for most real setups (one site per Supabase project is the common case). */
-export async function getProject(client: QueryClient): Promise<string | null> {
+export function getClient(): QueryClient {
+  return getDataSource().client;
+}
+
+/** Honor `?project=` when it exists in the live project list; otherwise the
+ *  first alphabetical slug (vanilla's default). Demo is always `demo`. */
+export async function resolveProject(client: QueryClient, requested: string | null): Promise<string | null> {
   if (isDemoMode()) return DEMO_PROJECT;
   const projects = await listProjects(client);
+  if (requested && projects.includes(requested)) return requested;
   return projects[0] ?? null;
 }
